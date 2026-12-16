@@ -68,10 +68,6 @@ object ScreenUtils {
         return if (rounded % 1f == 0f) "9:${rounded.toInt()}" else "9:$rounded"
     }
 
-    /**
-     * Aspect-ratio-preserving high-quality CenterCrop + smooth scaling
-     * to match exact device pixels with zero stretching.
-     */
     fun fitBitmapToScreen(source: Bitmap, targetWidth: Int, targetHeight: Int): Bitmap {
         if (source.width == targetWidth && source.height == targetHeight) {
             return source
