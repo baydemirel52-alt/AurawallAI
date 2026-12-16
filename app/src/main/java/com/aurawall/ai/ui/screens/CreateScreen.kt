@@ -57,11 +57,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.aurawall.ai.data.ImageProvider
 import com.aurawall.ai.data.ReferenceMode
 import com.aurawall.ai.data.WallpaperItem
 import com.aurawall.ai.data.WallpaperStyle
 import com.aurawall.ai.ui.MainUiState
 import com.aurawall.ai.ui.theme.AuraCyan
+import com.aurawall.ai.ui.theme.AuraGreen
 import com.aurawall.ai.ui.theme.AuraPurple
 import com.aurawall.ai.ui.theme.SurfaceDark
 import com.aurawall.ai.ui.theme.SurfaceElevated
@@ -94,19 +96,36 @@ fun CreateScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header with Auto-Detected Screen Badge
+        // Header with Active Engine + Auto-Detected Screen Badge
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
-                Text(
-                    text = "AuraWall AI",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "AuraWall AI",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    val isCf = state.settings.imageProvider == ImageProvider.CLOUDFLARE_FREE
+                    Surface(
+                        color = if (isCf) AuraGreen.copy(alpha = 0.16f) else AuraPurple.copy(alpha = 0.18f),
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.clickable(onClick = onOpenSettings)
+                    ) {
+                        Text(
+                            text = state.settings.imageProvider.badge,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isCf) AuraGreen else AuraPurple,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
                 Text(
                     text = "Ekranına özel akıllı duvar kağıdı stüdyosu",
                     style = MaterialTheme.typography.bodySmall,
@@ -140,8 +159,9 @@ fun CreateScreen(
             }
         }
 
-        // Missing API Key Banner
-        if (state.settings.apiKey.isBlank()) {
+        // Missing Credentials Banner
+        if (!state.settings.isImageEngineConfigured) {
+            val isCf = state.settings.imageProvider == ImageProvider.CLOUDFLARE_FREE
             Surface(
                 color = Color(0xFF2D1B2E),
                 shape = RoundedCornerShape(16.dp),
@@ -158,13 +178,17 @@ fun CreateScreen(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Gemini API Anahtarı Gerekli",
+                            text = if (isCf) "Cloudflare AI Bilgileri Gerekli" else "Gemini API Anahtarı Gerekli",
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
                             color = Color.White
                         )
                         Text(
-                            text = "Başlamak için buraya dokunup Google AI Studio anahtarını yapıştır.",
+                            text = if (isCf) {
+                                "Ücretsiz Flux motoru için buraya dokunup Cloudflare Account ID ve API Token ekle."
+                            } else {
+                                "Başlamak için buraya dokunup Google AI Studio anahtarını yapıştır."
+                            },
                             fontSize = 12.sp,
                             color = Color.White.copy(alpha = 0.78f)
                         )
@@ -208,7 +232,6 @@ fun CreateScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Reference Image Picker Row
                 if (state.referenceImageUri == null) {
                     OutlinedButton(
                         onClick = {
@@ -263,7 +286,10 @@ fun CreateScreen(
                                 }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 ReferenceMode.entries.forEach { mode ->
                                     FilterChip(
                                         selected = state.referenceMode == mode,

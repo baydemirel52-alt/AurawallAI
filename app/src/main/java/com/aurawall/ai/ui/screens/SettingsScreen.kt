@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Tune
@@ -27,6 +28,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,10 +54,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aurawall.ai.data.AppSettings
 import com.aurawall.ai.data.AutoChangeMode
+import com.aurawall.ai.data.CloudflarePresets
+import com.aurawall.ai.data.ImageProvider
 import com.aurawall.ai.data.WallpaperStyle
 import com.aurawall.ai.data.WallpaperTarget
 import com.aurawall.ai.ui.MainUiState
 import com.aurawall.ai.ui.theme.AuraCyan
+import com.aurawall.ai.ui.theme.AuraGreen
 import com.aurawall.ai.ui.theme.AuraPurple
 import com.aurawall.ai.ui.theme.SurfaceDark
 import com.aurawall.ai.ui.theme.SurfaceElevated
@@ -65,12 +70,20 @@ import com.aurawall.ai.ui.theme.SurfaceElevated
 fun SettingsScreen(
     state: MainUiState,
     onSaveSettings: (AppSettings) -> Unit,
-    onTestConnection: (String, String) -> Unit,
+    onTestGemini: (String, String) -> Unit,
+    onTestCloudflare: (String, String) -> Unit,
     onFetchModels: (String) -> Unit
 ) {
+    var imageProvider by remember(state.settings.imageProvider) { mutableStateOf(state.settings.imageProvider) }
     var apiKey by remember(state.settings.apiKey) { mutableStateOf(state.settings.apiKey) }
     var textModel by remember(state.settings.textModel) { mutableStateOf(state.settings.textModel) }
     var imageModel by remember(state.settings.imageModel) { mutableStateOf(state.settings.imageModel) }
+
+    var cfAccountId by remember(state.settings.cloudflareAccountId) { mutableStateOf(state.settings.cloudflareAccountId) }
+    var cfApiToken by remember(state.settings.cloudflareApiToken) { mutableStateOf(state.settings.cloudflareApiToken) }
+    var cfModel by remember(state.settings.cloudflareModel) { mutableStateOf(state.settings.cloudflareModel) }
+    var cfSteps by remember(state.settings.cloudflareSteps) { mutableIntStateOf(state.settings.cloudflareSteps) }
+
     var enhanceEnabled by remember(state.settings.enhancePromptEnabled) { mutableStateOf(state.settings.enhancePromptEnabled) }
     var exactFit by remember(state.settings.exactScreenFit) { mutableStateOf(state.settings.exactScreenFit) }
     var clockSafeDefault by remember(state.settings.clockSafeDefault) { mutableStateOf(state.settings.clockSafeDefault) }
@@ -83,7 +96,8 @@ fun SettingsScreen(
     var autoHint by remember(state.settings.autoChangeThemeHint) { mutableStateOf(state.settings.autoChangeThemeHint) }
     var autoWifiOnly by remember(state.settings.autoChangeWifiOnly) { mutableStateOf(state.settings.autoChangeWifiOnly) }
 
-    var showKey by remember { mutableStateOf(false) }
+    var showGeminiKey by remember { mutableStateOf(false) }
+    var showCfToken by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -93,22 +107,160 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = "Ayarlar & Otomasyon",
+            text = "Ayarlar & Motor Seçimi",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
         )
 
-        // Section 1: Gemini API Configuration
+        // Section 1: Image Generation Engine Selector
+        Surface(color = SurfaceDark, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Cloud, contentDescription = null, tint = AuraGreen)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Görsel Çizim Motoru", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+
+                Text(
+                    text = "Kart bağlamadan günlük ücretsiz kullanım için Cloudflare AI seçili kalsın. Fikir ve Türkçe prompt geliştirme yine ücretsiz Gemini ile çalışır.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ImageProvider.entries.forEach { provider ->
+                        val selected = imageProvider == provider
+                        FilterChip(
+                            selected = selected,
+                            onClick = { imageProvider = provider },
+                            label = {
+                                Text(
+                                    text = provider.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = if (provider == ImageProvider.CLOUDFLARE_FREE) AuraGreen else AuraPurple,
+                                selectedLabelColor = Color(0xFF091A14)
+                            )
+                        )
+                    }
+                }
+
+                if (imageProvider == ImageProvider.CLOUDFLARE_FREE) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+
+                    Text(
+                        text = "dash.cloudflare.com → AI → Workers AI → Use REST API ekranından Account ID ve API Token al (kredi kartı gerekmez).",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    OutlinedTextField(
+                        value = cfAccountId,
+                        onValueChange = { cfAccountId = it },
+                        label = { Text("Cloudflare Account ID") },
+                        placeholder = { Text("32 karakterlik hesap kimliği") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = cfApiToken,
+                        onValueChange = { cfApiToken = it },
+                        label = { Text("Cloudflare Workers AI API Token") },
+                        singleLine = true,
+                        visualTransformation = if (showCfToken) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showCfToken = !showCfToken }) {
+                                Icon(
+                                    imageVector = if (showCfToken) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = "Göster/Gizle"
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    Text("Hazır Ücretsiz Modeller:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = AuraGreen)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CloudflarePresets.list.forEach { preset ->
+                            FilterChip(
+                                selected = cfModel == preset.id,
+                                onClick = { cfModel = preset.id },
+                                label = { Text(preset.label, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+
+                    CloudflarePresets.list.find { it.id == cfModel }?.let { activePreset ->
+                        Text(
+                            text = activePreset.note,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = cfModel,
+                        onValueChange = { cfModel = it },
+                        label = { Text("Cloudflare Model ID") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    if (cfModel.contains("flux-1-schnell", ignoreCase = true)) {
+                        Text("Flux Kalite Adımı (Steps):", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(4 to "4 (Hızlı)", 6 to "6 (Dengeli)", 8 to "8 (En Keskin)").forEach { (step, lbl) ->
+                                FilterChip(
+                                    selected = cfSteps == step,
+                                    onClick = { cfSteps = step },
+                                    label = { Text(lbl, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { onTestCloudflare(cfAccountId, cfApiToken) },
+                        enabled = !state.isCheckingApi && cfAccountId.isNotBlank() && cfApiToken.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        if (state.isCheckingApi) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Rounded.Bolt, contentDescription = null, tint = AuraGreen, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Cloudflare Bağlantısını Test Et", fontSize = 13.sp, color = AuraGreen)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Section 2: Gemini Brain & Prompt Configuration
         Surface(color = SurfaceDark, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Key, contentDescription = null, tint = AuraPurple)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Gemini API Bağlantısı", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("Gemini Beyin & Prompt Motoru", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
 
                 Text(
-                    text = "aistudio.google.com/apikey adresinden aldığın anahtarı buraya yapıştır. Anahtar sadece kendi telefonunda saklanır.",
+                    text = "Türkçe tariflerini geliştirmek, 'Şaşırt Beni' fikirleri üretmek ve referans fotoğrafları analiz etmek için ücretsiz metin modelini kullanır.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -118,11 +270,11 @@ fun SettingsScreen(
                     onValueChange = { apiKey = it },
                     label = { Text("Google AI Studio API Key") },
                     singleLine = true,
-                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    visualTransformation = if (showGeminiKey) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
-                        IconButton(onClick = { showKey = !showKey }) {
+                        IconButton(onClick = { showGeminiKey = !showGeminiKey }) {
                             Icon(
-                                imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                imageVector = if (showGeminiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                 contentDescription = "Göster/Gizle"
                             )
                         }
@@ -134,28 +286,30 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = textModel,
                     onValueChange = { textModel = it },
-                    label = { Text("Fikir & Prompt Modeli (Metin)") },
-                    supportingText = { Text("Örn: gemini-2.5-flash") },
+                    label = { Text("Fikir & Prompt Modeli (Ücretsiz Metin)") },
+                    supportingText = { Text("Örn: gemini-3.5-flash-lite") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 )
 
-                OutlinedTextField(
-                    value = imageModel,
-                    onValueChange = { imageModel = it },
-                    label = { Text("Görsel Üretim Modeli") },
-                    supportingText = {
-                        Text("Örn: gemini-2.5-flash-image, gemini-3-pro-image-preview veya imagen-3.0-generate-002")
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
+                if (imageProvider == ImageProvider.GEMINI_PAID) {
+                    OutlinedTextField(
+                        value = imageModel,
+                        onValueChange = { imageModel = it },
+                        label = { Text("Gemini Görsel Üretim Modeli (Faturalı)") },
+                        supportingText = {
+                            Text("Örn: gemini-3.1-flash-image veya imagen-3.0-generate-002")
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
-                        onClick = { onTestConnection(apiKey, textModel) },
+                        onClick = { onTestGemini(apiKey, textModel) },
                         enabled = !state.isCheckingApi && apiKey.isNotBlank(),
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp)
@@ -165,7 +319,7 @@ fun SettingsScreen(
                         } else {
                             Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Test Et", fontSize = 13.sp)
+                            Text("Gemini Test Et", fontSize = 12.sp)
                         }
                     }
 
@@ -175,41 +329,21 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("Modelleri Tara", fontSize = 13.sp, color = AuraCyan)
+                        Text("Modelleri Tara", fontSize = 12.sp, color = AuraCyan)
                     }
                 }
 
-                // Discovered Models Quick-Picker
                 if (state.availableModels.isNotEmpty()) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                     Text(
-                        text = "Hesabında Açık Modeller (Dokunup seç):",
+                        text = "Hesabında Açık Gemini Modelleri (Dokunup seç):",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = AuraCyan
                     )
-                    val imageCandidates = state.availableModels.filter {
-                        it.id.contains("image", true) || it.id.contains("imagen", true)
-                    }
                     val textCandidates = state.availableModels.filter {
                         it.id.contains("flash", true) && !it.id.contains("image", true)
                     }.take(8)
-
-                    if (imageCandidates.isNotEmpty()) {
-                        Text("Görsel Modelleri:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            imageCandidates.forEach { m ->
-                                FilterChip(
-                                    selected = imageModel == m.id,
-                                    onClick = { imageModel = m.id },
-                                    label = { Text(m.id, fontSize = 11.sp) }
-                                )
-                            }
-                        }
-                    }
 
                     if (textCandidates.isNotEmpty()) {
                         Text("Metin / Fikir Modelleri:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -226,11 +360,32 @@ fun SettingsScreen(
                             }
                         }
                     }
+
+                    if (imageProvider == ImageProvider.GEMINI_PAID) {
+                        val imageCandidates = state.availableModels.filter {
+                            it.id.contains("image", true) || it.id.contains("imagen", true)
+                        }
+                        if (imageCandidates.isNotEmpty()) {
+                            Text("Görsel Modelleri:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                imageCandidates.forEach { m ->
+                                    FilterChip(
+                                        selected = imageModel == m.id,
+                                        onClick = { imageModel = m.id },
+                                        label = { Text(m.id, fontSize = 11.sp) }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        // Section 2: Quality & Display Engine
+        // Section 3: Quality & Display Engine
         Surface(color = SurfaceDark, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -262,7 +417,7 @@ fun SettingsScreen(
             }
         }
 
-        // Section 3: Automated Background Wallpaper Changer
+        // Section 4: Automated Background Wallpaper Changer
         Surface(color = SurfaceDark, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -366,9 +521,14 @@ fun SettingsScreen(
             onClick = {
                 onSaveSettings(
                     AppSettings(
+                        imageProvider = imageProvider,
                         apiKey = apiKey,
                         textModel = textModel,
                         imageModel = imageModel,
+                        cloudflareAccountId = cfAccountId,
+                        cloudflareApiToken = cfApiToken,
+                        cloudflareModel = cfModel,
+                        cloudflareSteps = cfSteps,
                         clockSafeDefault = clockSafeDefault,
                         enhancePromptEnabled = enhanceEnabled,
                         exactScreenFit = exactFit,
