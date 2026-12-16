@@ -75,12 +75,13 @@ class GeminiApiClient {
             .build()
 
         executeAndValidate(req)
-        "Bağlantı başarılı! ($textModel hazır)"
+        "Gemini bağlantısı başarılı! ($textModel hazır)"
     }
 
     /**
-     * Generates a rich, wallpaper-optimized English prompt using Gemini Text Model.
-     * Supports both custom user prompts and Surprise/Random concept creation.
+     * Generates a rich, wallpaper-optimized English prompt using Gemini Text/Vision Model.
+     * When optimizeForSquareCrop is true (e.g., Flux 1 Schnell 1:1 output), keeps the hero
+     * subject tightly framed in the central vertical third so tall phone CenterCrop keeps everything intact.
      */
     suspend fun craftWallpaperPrompt(
         apiKey: String,
@@ -91,38 +92,49 @@ class GeminiApiClient {
         screenInfo: ScreenInfo,
         clockSafe: Boolean,
         referenceImage: Pair<String, String>?,
-        referenceMode: ReferenceMode
+        referenceMode: ReferenceMode,
+        optimizeForSquareCrop: Boolean
     ): String = withContext(Dispatchers.IO) {
         requireKey(apiKey)
 
         val clockRule = if (clockSafe) {
-            "Keep the upper 30% of the vertical composition clean, calm, and uncluttered with gentle negative space so the smartphone lockscreen clock and widgets remain effortlessly legible."
+            "Keep the upper 30% of the composition clean, calm, and uncluttered with gentle negative space so the smartphone lockscreen clock and widgets remain effortlessly legible."
         } else {
-            "Use the entire vertical canvas dynamically with balanced focal weight."
+            "Use the entire canvas dynamically with balanced focal weight."
+        }
+
+        val framingRule = if (optimizeForSquareCrop) {
+            "CRITICAL FRAMING: Keep the main focal subject strictly centered inside the middle 45% vertical strip of the frame with generous atmospheric background extending seamlessly to the left and right edges so tall smartphone center-cropping never cuts off the subject."
+        } else {
+            "Compose specifically for a tall vertical phone display (${screenInfo.widthPx}x${screenInfo.heightPx}, ratio ${screenInfo.readableRatio})."
         }
 
         val refDirective = when {
             referenceImage == null -> ""
             referenceMode == ReferenceMode.STYLE_INSPIRE ->
-                "Analyze the attached reference image's color palette, lighting mood, and artistic atmosphere, and weave those aesthetic qualities into a brand-new original composition."
+                "Analyze the attached reference image's color palette, lighting mood, and artistic atmosphere, and weave those exact aesthetic qualities into a brand-new original composition."
             else ->
-                "Reimagine the core subject and spatial layout of the attached reference image in the requested style while elevating it into an ultra-crisp smartphone wallpaper."
+                "Study the attached reference image carefully and describe its core subject, key visual elements, colors, and spatial layout reimagined in the requested style as an ultra-crisp smartphone wallpaper."
         }
 
         val instruction = buildString {
             appendLine("You are an elite smartphone wallpaper art director.")
-            appendLine("Target display: vertical phone screen (${screenInfo.widthPx}x${screenInfo.heightPx}, ratio ${screenInfo.readableRatio}).")
+            appendLine(framingRule)
             appendLine("Style direction: ${style.promptDirective}.")
             appendLine(clockRule)
             if (refDirective.isNotBlank()) appendLine(refDirective)
             if (isRandomMode) {
-                val hint = if (userPrompt.isNotBlank()) "Incorporate this subtle theme hint: \"$userPrompt\"." else "Invent a completely original, jaw-dropping, non-cliché visual concept."
+                val hint = if (userPrompt.isNotBlank()) {
+                    "Incorporate this subtle theme hint: \"$userPrompt\"."
+                } else {
+                    "Invent a completely original, jaw-dropping, non-cliche visual concept."
+                }
                 appendLine(hint)
             } else {
                 appendLine("Transform the user's idea into a vivid, rich image generation prompt: \"$userPrompt\".")
             }
             appendLine("Strict rules:")
-            appendLine("- Output ONLY the final English image generation prompt (1 single cohesive paragraph, 55-95 words).")
+            appendLine("- Output ONLY the final English image generation prompt (1 single cohesive paragraph, 50-85 words).")
             appendLine("- No markdown, no quotes, no preamble, no explanations.")
             appendLine("- Explicitly forbid watermarks, text, UI elements, logos, or borders inside the artwork.")
         }
@@ -162,11 +174,6 @@ class GeminiApiClient {
         }
     }
 
-    /**
-     * Generates the wallpaper Bitmap. Automatically routes to either:
-     * - Imagen (:predict) if model ID contains "imagen"
-     * - Gemini Multimodal Image Generation (:generateContent) otherwise
-     */
     suspend fun generateWallpaperImage(
         apiKey: String,
         imageModel: String,
@@ -340,7 +347,7 @@ class GeminiApiClient {
 
             val friendly = when (res.code) {
                 400 -> "Geçersiz istek (400): ${apiErrorMessage.ifBlank { "API anahtarını veya model adını kontrol et." }}"
-                401, 403 -> "Yetki hatası (${res.code}): API anahtarı geçersiz veya bu modele erişim izni yok. ${apiErrorMessage}"
+                401, 403 -> "Yetki hatası (${res.code}): API anahtarı geçersiz veya bu modele erişim izni yok. $apiErrorMessage"
                 404 -> "Model bulunamadı (404): Ayarlar > 'Modelleri Tara' ile güncel model adını seçebilirsin. ($apiErrorMessage)"
                 429 -> "Kota limiti aşıldı (429): Ücretsiz kullanım kotan doldu veya bu görsel modeli için Google AI Studio'da faturalandırma gerekiyor. ($apiErrorMessage)"
                 in 500..599 -> "Google sunucuları geçici olarak yoğun (${res.code}). Birkaç saniye sonra tekrar dene."
