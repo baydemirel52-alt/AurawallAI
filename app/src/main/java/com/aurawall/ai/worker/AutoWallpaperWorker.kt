@@ -10,9 +10,11 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.aurawall.ai.data.AppSettings
 import com.aurawall.ai.data.AutoChangeMode
+import com.aurawall.ai.data.ImageProvider
 import com.aurawall.ai.data.PreferencesManager
 import com.aurawall.ai.data.ReferenceMode
 import com.aurawall.ai.data.WallpaperRepository
+import com.aurawall.ai.network.CloudflareAiClient
 import com.aurawall.ai.network.GeminiApiClient
 import com.aurawall.ai.util.ScreenUtils
 import com.aurawall.ai.util.WallpaperApplier
@@ -47,34 +49,59 @@ class AutoWallpaperWorker(
                 }
 
                 AutoChangeMode.AI_GENERATE -> {
-                    if (settings.apiKey.isBlank()) return Result.failure()
-                    val api = GeminiApiClient()
+                    if (!settings.isImageEngineConfigured) return Result.failure()
+                    val geminiApi = GeminiApiClient()
+                    val cfApi = CloudflareAiClient()
                     val screen = ScreenUtils.getScreenInfo(applicationContext)
-                    val prompt = api.craftWallpaperPrompt(
-                        apiKey = settings.apiKey,
-                        textModel = settings.textModel,
-                        userPrompt = settings.autoChangeThemeHint,
-                        isRandomMode = true,
-                        style = settings.autoChangeStyle,
-                        screenInfo = screen,
-                        clockSafe = settings.clockSafeDefault,
-                        referenceImage = null,
-                        referenceMode = ReferenceMode.STYLE_INSPIRE
-                    )
-                    val rawBitmap = api.generateWallpaperImage(
-                        apiKey = settings.apiKey,
-                        imageModel = settings.imageModel,
-                        prompt = prompt,
-                        screenInfo = screen,
-                        referenceImage = null,
-                        referenceMode = ReferenceMode.STYLE_INSPIRE
-                    )
+
+                    val isSquareFlux = settings.imageProvider == ImageProvider.CLOUDFLARE_FREE &&
+                        settings.cloudflareModel.contains("flux-1-schnell", ignoreCase = true)
+
+                    val prompt = if (settings.apiKey.isNotBlank()) {
+                        geminiApi.craftWallpaperPrompt(
+                            apiKey = settings.apiKey,
+                            textModel = settings.textModel,
+                            userPrompt = settings.autoChangeThemeHint,
+                            isRandomMode = true,
+                            style = settings.autoChangeStyle,
+                            screenInfo = screen,
+                            clockSafe = settings.clockSafeDefault,
+                            referenceImage = null,
+                            referenceMode = ReferenceMode.STYLE_INSPIRE,
+                            optimizeForSquareCrop = isSquareFlux
+                        )
+                    } else {
+                        val hintPart = settings.autoChangeThemeHint.ifBlank { "stunning atmospheric artistic scene" }
+                        "$hintPart, ${settings.autoChangeStyle.promptDirective}, centered focal subject, clean uncluttered upper sky for clock, ultra detailed mobile wallpaper, no text, no watermark"
+                    }
+
+                    val rawBitmap = when (settings.imageProvider) {
+                        ImageProvider.CLOUDFLARE_FREE -> cfApi.generateWallpaperImage(
+                            accountId = settings.cloudflareAccountId,
+                            apiToken = settings.cloudflareApiToken,
+                            modelId = settings.cloudflareModel,
+                            prompt = prompt,
+                            steps = settings.cloudflareSteps
+                        )
+
+                        ImageProvider.GEMINI_PAID -> geminiApi.generateWallpaperImage(
+                            apiKey = settings.apiKey,
+                            imageModel = settings.imageModel,
+                            prompt = prompt,
+                            screenInfo = screen,
+                            referenceImage = null,
+                            referenceMode = ReferenceMode.STYLE_INSPIRE
+                        )
+                    }
+
                     val fitted = ScreenUtils.fitBitmapToScreen(rawBitmap, screen.widthPx, screen.heightPx)
                     if (fitted !== rawBitmap) rawBitmap.recycle()
 
                     val saved = repo.saveWallpaper(
                         bitmap = fitted,
-                        userPrompt = settings.autoChangeThemeHint.ifBlank { "Otomatik Sürpriz (${settings.autoChangeStyle.label})" },
+                        userPrompt = settings.autoChangeThemeHint.ifBlank {
+                            "Otomatik Sürpriz (${settings.autoChangeStyle.label})"
+                        },
                         enhancedPrompt = prompt,
                         styleName = settings.autoChangeStyle.label
                     )
