@@ -116,10 +116,10 @@ class GeminiApiClient {
             appendLine(clockRule)
             if (refDirective.isNotBlank()) appendLine(refDirective)
             if (isRandomMode) {
-                val hint = if (userPrompt.isNotBlank()) "Incorporate this subtle theme hint: "$userPrompt"." else "Invent a completely original, jaw-dropping, non-cliché visual concept."
+                val hint = if (userPrompt.isNotBlank()) "Incorporate this subtle theme hint: \"$userPrompt\"." else "Invent a completely original, jaw-dropping, non-cliché visual concept."
                 appendLine(hint)
             } else {
-                appendLine("Transform the user's idea into a vivid, rich image generation prompt: "$userPrompt".")
+                appendLine("Transform the user's idea into a vivid, rich image generation prompt: \"$userPrompt\".")
             }
             appendLine("Strict rules:")
             appendLine("- Output ONLY the final English image generation prompt (1 single cohesive paragraph, 55-95 words).")
@@ -157,7 +157,7 @@ class GeminiApiClient {
 
         val responseStr = executeAndValidate(request)
         val text = extractTextFromGenerateContent(responseStr)
-        text.trim().removeSurrounding(""").ifBlank {
+        text.trim().removeSurrounding("\"").ifBlank {
             throw GeminiApiException("Prompt oluşturulamadı, tekrar dene.")
         }
     }

@@ -111,8 +111,7 @@ fun GalleryScreen(
                         text = if (state.showFavoritesOnly) {
                             "Henüz favori duvar kağıdın yok."
                         } else {
-                            "Henüz duvar kağıdı üretmedin.
-Üret sekmesinden ilk tasarımını oluştur!"
+                            "Henüz duvar kağıdı üretmedin.\nÜret sekmesinden ilk tasarımını oluştur!"
                         },
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
