@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -61,13 +62,15 @@ private fun AuraWallApp(viewModel: MainViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
+    var snackbarIsError by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.statusMessage, state.errorMessage) {
         val msg = state.errorMessage ?: state.statusMessage
         if (!msg.isNullOrBlank()) {
+            snackbarIsError = state.errorMessage != null
             snackbarHostState.showSnackbar(
                 message = msg,
-                duration = if (state.errorMessage != null) SnackbarDuration.Long else SnackbarDuration.Short
+                duration = if (snackbarIsError) SnackbarDuration.Long else SnackbarDuration.Short
             )
             viewModel.clearMessages()
         }
@@ -76,11 +79,10 @@ private fun AuraWallApp(viewModel: MainViewModel = viewModel()) {
     Scaffold(
         snackbarHost = {
             SnackbarHost(hostState = snackbarHostState) { data ->
-                val isError = state.errorMessage != null
                 Snackbar(
                     snackbarData = data,
-                    containerColor = if (isError) Color(0xFF3B151B) else Color(0xFF1D1D33),
-                    contentColor = if (isError) DangerRed else Color.White
+                    containerColor = if (snackbarIsError) Color(0xFF3B151B) else Color(0xFF1D1D33),
+                    contentColor = if (snackbarIsError) DangerRed else Color.White
                 )
             }
         },
@@ -136,7 +138,8 @@ private fun AuraWallApp(viewModel: MainViewModel = viewModel()) {
                 2 -> SettingsScreen(
                     state = state,
                     onSaveSettings = viewModel::updateSettings,
-                    onTestConnection = viewModel::testApiConnection,
+                    onTestGemini = viewModel::testGeminiConnection,
+                    onTestCloudflare = viewModel::testCloudflareConnection,
                     onFetchModels = viewModel::fetchAvailableModels
                 )
             }
