@@ -2,6 +2,41 @@ package com.aurawall.ai.data
 
 import java.util.UUID
 
+enum class ImageProvider(val label: String, val badge: String) {
+    CLOUDFLARE_FREE("Cloudflare AI (Ücretsiz)", "CF Flux"),
+    GEMINI_PAID("Gemini / Imagen (Faturalı)", "Gemini")
+}
+
+data class CloudflareModelPreset(
+    val id: String,
+    val label: String,
+    val note: String
+)
+
+object CloudflarePresets {
+    const val FLUX_SCHNELL = "@cf/black-forest-labs/flux-1-schnell"
+    const val SDXL_LIGHTNING = "@cf/bytedance/stable-diffusion-xl-lightning"
+    const val SDXL_BASE = "@cf/stabilityai/stable-diffusion-xl-base-1.0"
+
+    val list = listOf(
+        CloudflareModelPreset(
+            id = FLUX_SCHNELL,
+            label = "Flux 1 Schnell (Önerilen)",
+            note = "En keskin kalite ve ışık; kare üretir, uygulama merkezden ekrana oturtur"
+        ),
+        CloudflareModelPreset(
+            id = SDXL_LIGHTNING,
+            label = "SDXL Lightning (9:16 Dikey)",
+            note = "Doğrudan dikey 9:16 üretir, çok hızlıdır"
+        ),
+        CloudflareModelPreset(
+            id = SDXL_BASE,
+            label = "SDXL Base (9:16 Detaylı)",
+            note = "Doğrudan dikey 9:16 üretir, biraz daha yavaştır"
+        )
+    )
+}
+
 enum class WallpaperStyle(
     val label: String,
     val promptDirective: String
@@ -26,7 +61,7 @@ enum class WallpaperTarget(val label: String) {
 
 enum class ReferenceMode(val label: String, val description: String) {
     STYLE_INSPIRE("Tarz & Renk İlhamı", "Fotoğrafın renk paletini ve ruhunu alıp sıfırdan yeni duvar kağıdı üretir"),
-    REIMAGINE("Görseli Dönüştür", "Fotoğrafın ana yapısını koruyarak seçtiğin tarzda yeniden yorumlar")
+    REIMAGINE("Sahneyi Yorumla", "Fotoğrafın ana konusunu ve yapısını seçtiğin tarzda yeniden yorumlar")
 }
 
 enum class AutoChangeMode(val label: String) {
@@ -54,9 +89,14 @@ data class WallpaperItem(
 )
 
 data class AppSettings(
+    val imageProvider: ImageProvider = ImageProvider.CLOUDFLARE_FREE,
     val apiKey: String = "",
     val textModel: String = DEFAULT_TEXT_MODEL,
-    val imageModel: String = DEFAULT_IMAGE_MODEL,
+    val imageModel: String = DEFAULT_GEMINI_IMAGE_MODEL,
+    val cloudflareAccountId: String = "",
+    val cloudflareApiToken: String = "",
+    val cloudflareModel: String = CloudflarePresets.FLUX_SCHNELL,
+    val cloudflareSteps: Int = 6,
     val clockSafeDefault: Boolean = true,
     val enhancePromptEnabled: Boolean = true,
     val exactScreenFit: Boolean = true,
@@ -68,8 +108,16 @@ data class AppSettings(
     val autoChangeThemeHint: String = "",
     val autoChangeWifiOnly: Boolean = true
 ) {
+    val isImageEngineConfigured: Boolean
+        get() = when (imageProvider) {
+            ImageProvider.CLOUDFLARE_FREE ->
+                cloudflareAccountId.isNotBlank() && cloudflareApiToken.isNotBlank()
+            ImageProvider.GEMINI_PAID ->
+                apiKey.isNotBlank()
+        }
+
     companion object {
-        const val DEFAULT_TEXT_MODEL = "gemini-2.5-flash"
-        const val DEFAULT_IMAGE_MODEL = "gemini-2.5-flash-image"
+        const val DEFAULT_TEXT_MODEL = "gemini-3.5-flash-lite"
+        const val DEFAULT_GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image"
     }
 }
