@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,7 +87,7 @@ fun PreviewOverlayDialog(
 
     val now = remember { Date() }
     val timeText = remember { SimpleDateFormat("HH:mm", Locale.getDefault()).format(now) }
-    val dateText = remember { SimpleDateFormat("EEEE, d MMMM", Locale("tr")).format(now) }
+    val dateText = remember { SimpleDateFormat("EEEE, d MMMM", Locale.forLanguageTag("tr")).format(now) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -107,7 +108,6 @@ fun PreviewOverlayDialog(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Realistic Lockscreen Overlay
             if (mockupMode == PreviewMockupMode.LOCK) {
                 Column(
                     modifier = Modifier
@@ -139,7 +139,6 @@ fun PreviewOverlayDialog(
                 }
             }
 
-            // Realistic Homescreen Grid Overlay
             if (mockupMode == PreviewMockupMode.HOME) {
                 Column(
                     modifier = Modifier
@@ -147,7 +146,6 @@ fun PreviewOverlayDialog(
                         .statusBarsPadding()
                         .padding(top = 80.dp, start = 24.dp, end = 24.dp)
                 ) {
-                    // Search bar pill
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -165,8 +163,7 @@ fun PreviewOverlayDialog(
                         )
                     }
                     Spacer(modifier = Modifier.height(28.dp))
-                    // Simulated App Icon Rows
-                    repeat(2) {
+                    repeat(2) { rowIdx ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -178,7 +175,7 @@ fun PreviewOverlayDialog(
                                             .size(54.dp)
                                             .clip(RoundedCornerShape(16.dp))
                                             .background(
-                                                when ((idx + it) % 4) {
+                                                when ((idx + rowIdx) % 4) {
                                                     0 -> AuraPurple.copy(alpha = 0.75f)
                                                     1 -> AuraCyan.copy(alpha = 0.75f)
                                                     2 -> AuraPink.copy(alpha = 0.75f)
@@ -203,7 +200,6 @@ fun PreviewOverlayDialog(
                 }
             }
 
-            // Top Action Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -227,7 +223,6 @@ fun PreviewOverlayDialog(
                     Icon(Icons.Rounded.Close, contentDescription = "Kapat")
                 }
 
-                // Mockup Mode Pill Switcher
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
@@ -266,7 +261,6 @@ fun PreviewOverlayDialog(
                 }
             }
 
-            // Bottom Control Dock
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -317,7 +311,6 @@ fun PreviewOverlayDialog(
                     }
                 }
 
-                // Utility icon row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly
@@ -353,7 +346,6 @@ fun PreviewOverlayDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Apply Buttons: Home / Lock / Both
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -407,7 +399,7 @@ fun PreviewOverlayDialog(
 
 @Composable
 private fun QuickActionIcon(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     tint: Color,
     onClick: () -> Unit
